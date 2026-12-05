@@ -20,6 +20,10 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 
 from mcl_editorial_layer import ARTICLE_INDEX
+from mcl_affiliate_pilot import (
+    APPROVED_DISCOVERY_ADS, CREATIVES, DISCOVERY_AD_CANDIDATES, DISCOVERY_AD_MARKER,
+    PILOT_CREATIVE_BY_ARTICLE,
+)
 from mcl_growth_batch import (
     APPROVED_BATCH1_ADS, APPROVED_BATCH2_ADS, BATCH1_AD_PROGRAMS, BATCH2_AD_PROGRAMS,
     BATCH1_ARTICLES, BATCH2_ARTICLES, BATCH1_COMPARISONS, BATCH2_COMPARISONS,
@@ -226,9 +230,18 @@ def add_article_dates(html: str, published: str | None, revised: str) -> str:
                   stamp_article, html, flags=re.S)
 
 
-def phase1_affiliate_creative(comparison: bool, preview: bool) -> str:
+def phase1_affiliate_creative(comparison: bool, preview: bool, slug: str = "") -> str:
     if preview:
         return '<p class="mcl-phase1-ad-preview">プレビューでは広告リンクと計測を停止しています。</p>'
+
+    event_program = "onecareer" if comparison else "makers_job"
+    pilot_creative = PILOT_CREATIVE_BY_ARTICLE.get(slug)
+    if pilot_creative:
+        return (
+            '<div class="mcl-inline-ad__banner mcl-pilot-banner"'
+            f' data-mcl-affiliate-program="{event_program}" data-mcl-affiliate-creative="{pilot_creative}">'
+            f'{CREATIVES[event_program, pilot_creative]}</div>'
+        )
 
     if comparison:
         # The compact One Career creative is also used by the existing widget.
@@ -243,7 +256,28 @@ def phase1_affiliate_creative(comparison: bool, preview: bool) -> str:
     if len(matches) != 1 or 'href="https://px.a8.net/svt/ejp?' not in matches[0][1]:
         raise RuntimeError(f"Phase 1広告の既存素材を一意に確認できません: {program}")
     # Keep the complete anchor, banner (if present), and impression image intact.
-    return f'<div class="mcl-phase1-ad-direct mcl-phase1-ad-{program}">' + "\n".join(matches[0].groups()) + "</div>"
+    creative_id = "a8_012" if comparison else "legacy_text"
+    return (
+        f'<div class="mcl-phase1-ad-direct mcl-phase1-ad-{program}"'
+        f' data-mcl-affiliate-program="{event_program}" data-mcl-affiliate-creative="{creative_id}">'
+        + "\n".join(matches[0].groups()) + "</div>"
+    )
+
+
+def insert_inline_affiliate(html: str, marker: str, slug: str, comparison: bool, description: str) -> str:
+    name = "ワンキャリア転職" if comparison else "メーカーズジョブ"
+    ad = (
+        f'<section class="mcl-inline-ad mcl-phase1-ad" aria-label="PR：{name}">'
+        f'<div class="mcl-inline-ad__heading"><span class="mcl-ad-disclosure">PR｜アフィリエイト広告</span>'
+        f'<strong>{name}</strong></div><p class="mcl-inline-ad__context">{description}</p>'
+        f'{phase1_affiliate_creative(comparison, preview=False, slug=slug)}</section>'
+    )
+    heading = re.search(r"</h1>", html, re.I)
+    if heading is None:
+        raise RuntimeError(f"広告の冒頭開示を配置できません: {slug}")
+    disclosure = '<p class="small">PR｜この記事にはアフィリエイト広告が含まれます。</p>'
+    html = html[:heading.end()] + disclosure + html[heading.end():]
+    return html.replace(marker, ad)
 
 
 def render_batch1_affiliate(html: str, slug: str, approved: frozenset[str], preview: bool) -> str:
@@ -253,7 +287,6 @@ def render_batch1_affiliate(html: str, slug: str, approved: frozenset[str], prev
     if preview or slug not in approved or not program:
         return html.replace(BATCH1_AFFILIATE_MARKER, "")
     comparison = program == "onecareer"
-    name = "ワンキャリア転職" if comparison else "メーカーズジョブ"
     contexts = {
         "production-engineering-career": "工程設計や設備立ち上げの経験が活かせる求人を探す方へ。",
         "quality-assurance-career": "顧客品質、仕入先品質、QMSの経験を地域ごとの求人と照らし合わせたい方へ。",
@@ -270,18 +303,18 @@ def render_batch1_affiliate(html: str, slug: str, approved: frozenset[str], prev
         "気になる企業の中途採用や選考体験談を探す方へ。"
         if comparison else "製造業の経験を活かす求人を探す際の相談先です。"
     ))
-    ad = (
-        f'<section class="mcl-inline-ad mcl-phase1-ad" aria-label="PR：{name}">'
-        f'<div class="mcl-inline-ad__heading"><span class="mcl-ad-disclosure">PR｜アフィリエイト広告</span>'
-        f'<strong>{name}</strong></div><p class="mcl-inline-ad__context">{description}</p>'
-        f'{phase1_affiliate_creative(comparison, preview=False)}</section>'
-    )
-    heading = re.search(r"</h1>", html, re.I)
-    if heading is None:
-        raise RuntimeError(f"新規広告の冒頭開示を配置できません: {slug}")
-    disclosure = '<p class="small">PR｜この記事にはアフィリエイト広告が含まれます。</p>'
-    html = html[:heading.end()] + disclosure + html[heading.end():]
-    return html.replace(BATCH1_AFFILIATE_MARKER, ad)
+    return insert_inline_affiliate(html, BATCH1_AFFILIATE_MARKER, slug, comparison, description)
+
+
+def render_discovery_affiliate(html: str, slug: str, approved: frozenset[str], preview: bool) -> str:
+    description = DISCOVERY_AD_CANDIDATES.get(slug)
+    if html.count(DISCOVERY_AD_MARKER) != int(description is not None):
+        raise RuntimeError(f"候補記事の広告の差し込み位置が想定外です: {slug}")
+    if preview or slug not in approved:
+        return html.replace(DISCOVERY_AD_MARKER, "")
+    if not description or "https://px.a8.net/" in html:
+        raise RuntimeError(f"候補記事に広告を重複掲載できません: {slug}")
+    return insert_inline_affiliate(html, DISCOVERY_AD_MARKER, slug, True, description)
 
 
 def compact_article_links(html: str) -> str:
@@ -491,30 +524,36 @@ def transform_onecareer(js: str) -> str:
     return rewritten
 
 
-def configure_production_tag(path: Path, content_group: str | None = None) -> None:
-    """Use the linked Google tag and suppress delivery to its legacy destination."""
-    html = path.read_text(encoding="utf-8").replace(GA_OLD, GA_NEW)
-    loader = f"https://www.googletagmanager.com/gtag/js?id={GA_NEW}"
-    if html.count(loader) != 1:
-        raise RuntimeError(f"{path}: GA4 loader must appear exactly once")
-    html = html.replace(loader, f"https://www.googletagmanager.com/gtag/js?id={GOOGLE_TAG}")
-    # The shared tag otherwise sends to both destinations. Disable the old ID
-    # before config and skip the legacy script's additional config call.
+def configure_analytics(path: Path, content_group: str | None, preview: bool) -> None:
+    """Only initialize the linked Google tag on the public origin in a main build."""
+    html = path.read_text(encoding="utf-8")
+    destinations = rf"(?:{GA_OLD}|{GA_NEW})"
+    html, loaders = re.subn(
+        rf'<script async src="https://www\.googletagmanager\.com/gtag/js\?id={destinations}"></script>',
+        "", html,
+    )
     config_args = json.dumps(GOOGLE_TAG)
     if content_group:
         config_args += "," + json.dumps({"content_group": content_group}, separators=(",", ":"))
+    origin = json.dumps(NEW.rstrip("/"))
     bootstrap = (
+        '<script>'
+        f'if(location.origin==={origin}&&!window.__mclGa4NewDestinationConfigured){{'
         f'window["ga-disable-{GA_OLD}"]=true;'
-        f'gtag("config",{config_args});'
-        'window.__mclGa4NewDestinationConfigured=true'
+        'window.dataLayer=window.dataLayer||[];'
+        'window.gtag=function(){window.dataLayer.push(arguments)};'
+        f'window.gtag("js",new Date());window.gtag("config",{config_args});'
+        'window.__mclGa4NewDestinationConfigured=true;'
+        'const tag=document.createElement("script");tag.async=true;'
+        f'tag.src="https://www.googletagmanager.com/gtag/js?id={GOOGLE_TAG}";'
+        'document.head.appendChild(tag);}</script>'
     )
-    html, count = re.subn(
-        rf"""gtag\s*\(\s*['"]config['"]\s*,\s*['"]{GA_NEW}['"]\s*\)""",
-        bootstrap,
-        html,
+    html, configs = re.subn(
+        rf"""<script>(?=[^<]*gtag\s*\(\s*['"]config['"]\s*,\s*['"]{destinations}['"])[^<]*</script>""",
+        "" if preview else bootstrap, html,
     )
-    if count != 1:
-        raise RuntimeError(f"{path}: GA4 config must appear exactly once")
+    if loaders != 1 or configs != 1:
+        raise RuntimeError(f"{path}: GA4 loader and config must each appear exactly once")
     path.write_text(html, encoding="utf-8")
 
 
@@ -523,10 +562,8 @@ def transform_analytics(js: str) -> str:
 
     The production HTML sets the destination guard before this script runs.
     """
-    if GA_NEW not in js:
-        raise RuntimeError("analytics-events.js に新GA4の設定がありません")
-    if GA_OLD in js:
-        raise RuntimeError("analytics-events.js に旧GA4 IDが残っています")
+    if GA_NEW in js or GA_OLD in js:
+        raise RuntimeError("GA4の設定は公開HTMLに限定してください")
     return js.replace(r"\.html$", r"(?:\.html)?$")
 
 
@@ -586,8 +623,12 @@ def build() -> None:
         raise RuntimeError("今回の新規記事が不足しています: " + ", ".join(absent))
     dataset = assert_dataset(ROOT / "company-data.js")
     if not (APPROVED_BATCH1_ADS <= BATCH1_AD_PROGRAMS.keys()
-            and APPROVED_BATCH2_ADS <= BATCH2_AD_PROGRAMS.keys()):
+            and APPROVED_BATCH2_ADS <= BATCH2_AD_PROGRAMS.keys()
+            and APPROVED_DISCOVERY_ADS <= DISCOVERY_AD_CANDIDATES.keys()):
         raise RuntimeError("対象外の記事が広告承認一覧に含まれています")
+    approved_inline = PHASE1_ARTICLES | APPROVED_BATCH1_ADS | APPROVED_BATCH2_ADS
+    if not PILOT_CREATIVE_BY_ARTICLE.keys() <= approved_inline:
+        raise RuntimeError("試験素材は既存の掲載承認記事に限定してください")
     # Workers Builds exposes the checked-out branch. A8 creatives must stay
     # inactive on unregistered preview domains. Local builds support offline tests.
     preview = os.environ.get("WORKERS_CI_BRANCH", "main") != "main"
@@ -609,7 +650,7 @@ def build() -> None:
                 if html.count(AFFILIATE_MARKER) != 1:
                     raise RuntimeError(f"Phase 1広告の配置が一意ではありません: {relative}")
                 html = html.replace(AFFILIATE_MARKER, phase1_affiliate_creative(
-                    item.stem in COMPARISON_ARTICLES, preview,
+                    item.stem in COMPARISON_ARTICLES, preview, slug=item.stem,
                 ))
             for batch, published, revised in GROWTH_DATES:
                 if item.stem in batch:
@@ -664,8 +705,13 @@ def build() -> None:
         if page.name != "404.html" and page.name not in OTHER_OPTIONAL:
             metadata = GROWTH_ARTICLES.get(page.stem) if page.parent == OUT / "articles" else None
             if page.parent == OUT / "articles":
+                if page.stem in DISCOVERY_AD_CANDIDATES:
+                    html = render_discovery_affiliate(
+                        page.read_text(encoding="utf-8"), page.stem, APPROVED_DISCOVERY_ADS, preview,
+                    )
+                    page.write_text(html, encoding="utf-8")
                 annotate_related_links(page)
-            configure_production_tag(page, metadata[3] if metadata else None)
+            configure_analytics(page, metadata[3] if metadata else None, preview)
     # Extra guard: past audits / sources / internal tools must never be served.
     paths = {p.relative_to(OUT).as_posix() for p in OUT.rglob("*") if p.is_file()}
     if any(p.startswith(("site-ready/", "site-update/", "site-reference/", "fixtures/", ".github/")) for p in paths):

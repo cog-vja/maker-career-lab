@@ -5,21 +5,6 @@
  */
 (function () {
   'use strict';
-  /* GA4 additional destination for the newly-created Maker Career Lab property.
-   * The existing Google tag loader is shared by both Measurement IDs.
-   * Register exactly once and do not replace event/navigation/advertisement logic.
-   * The old ID remains in individual HTML files until a later clean cutover.
-   */
-  if (!window.__mclGa4NewDestinationConfigured && typeof window.gtag === 'function') {
-    var id = 'G-G3EBC7ZZQ9';
-    var queue = Array.isArray(window.dataLayer) ? window.dataLayer : [];
-    var alreadyConfigured = queue.some(function (item) {
-      return item && item[0] === 'config' && item[1] === id;
-    });
-    if (!alreadyConfigured) window.gtag('config', id);
-    window.__mclGa4NewDestinationConfigured = true;
-  }
-
   if (window.__mclGa4EventsAttached) return;
   window.__mclGa4EventsAttached = true;
 
@@ -34,9 +19,39 @@
   }
 
 
+  function canRecord() {
+    return window.location.origin === 'https://maker-career-lab.com' &&
+      window.__mclGa4NewDestinationConfigured === true && typeof window.gtag === 'function';
+  }
+
   function record(eventName, params) {
-    if (typeof window.gtag !== 'function') return;
+    if (!canRecord()) return;
     window.gtag('event', eventName, params || {});
+  }
+
+  function affiliateParameters(link, url) {
+    var program = 'other';
+    var code = url.searchParams.get('a8mat') || '';
+    if (code.indexOf('F75F9E') !== -1 && code.indexOf('4BGCF8') !== -1) program = 'makers_job';
+    else if (code.indexOf('78RXAA') !== -1 && code.indexOf('4BEHXF') !== -1) program = 'onecareer';
+    else if (code.indexOf('6Z8ZLU') !== -1) program = 'factory_jobs';
+    else if (code.indexOf('7JHQ6A') !== -1) program = 'science_students';
+
+    var source = window.location.pathname;
+    var placement = 'other';
+    if (link.closest('#mcl-onecareer-floating')) placement = 'floating';
+    else if (/\/company-check\.html$/.test(source)) placement = 'compare_page';
+    else if (link.closest('article')) placement = 'article_inline';
+    var params = {
+      affiliate_network: 'a8', affiliate_program: program, affiliate_placement: placement,
+      source_page: source.replace(/\.html$/, '')
+    };
+    var slot = link.closest('[data-mcl-affiliate-creative]');
+    if (slot && placement === 'article_inline' && slot.getAttribute('data-mcl-affiliate-program') === program) {
+      var id = slot.getAttribute('data-mcl-affiliate-creative');
+      if (/^(?:a8_(?:003|012|014)|legacy_text)$/.test(id)) params.affiliate_creative_id = id;
+    }
+    return params;
   }
 
   var savedActions = new Map([
@@ -66,22 +81,7 @@
     var cta = link.getAttribute('data-mcl-cta');
 
     if (url.hostname === 'px.a8.net' && url.pathname.startsWith('/svt/ejp')) {
-      var program = 'other';
-      var code = url.searchParams.get('a8mat') || '';
-      if (code.indexOf('F75F9E') !== -1 && code.indexOf('4BGCF8') !== -1) program = 'makers_job';
-      else if (code.indexOf('78RXAA') !== -1 && code.indexOf('4BEHXF') !== -1) program = 'onecareer';
-      else if (code.indexOf('6Z8ZLU') !== -1) program = 'factory_jobs';
-      else if (code.indexOf('7JHQ6A') !== -1) program = 'science_students';
-      var placement = 'other';
-      if (link.closest('#mcl-onecareer-floating')) placement = 'floating';
-      else if (/\/company-check\.html$/.test(sourcePage)) placement = 'compare_page';
-      else if (link.closest('article')) placement = 'article_inline';
-      record('affiliate_click', {
-        affiliate_network: 'a8',
-        affiliate_program: program,
-        affiliate_placement: placement,
-        source_page: sourcePage
-      });
+      record('affiliate_click', affiliateParameters(link, url));
       return;
     }
     if (url.origin === window.location.origin && cta === 'article_related' &&
@@ -135,6 +135,62 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
     else fn();
   }
+
+  function observeAffiliateView() {
+    if (!canRecord() || !window.IntersectionObserver) return;
+    var link = document.querySelector('article [data-mcl-affiliate-creative] a[href^="https://px.a8.net/svt/ejp?"]');
+    if (!link) return;
+    var params = affiliateParameters(link, new URL(link.href));
+    if (!params.affiliate_creative_id) return;
+
+    // Measure the creative, never its sibling impression pixel.
+    var banner = link.querySelector('img');
+    var target = banner || link;
+    var inView = false;
+    var timer = null;
+    var recorded = false;
+
+    function eligible() {
+      return !recorded && inView && document.visibilityState === 'visible' &&
+        (!banner || (banner.complete && banner.naturalWidth > 0));
+    }
+
+    function updateTimer() {
+      if (!eligible()) {
+        window.clearTimeout(timer);
+        timer = null;
+        return;
+      }
+      if (timer !== null) return;
+      timer = window.setTimeout(function () {
+        timer = null;
+        if (!eligible()) return;
+        recorded = true;
+        record('affiliate_view', params);
+        observer.disconnect();
+        document.removeEventListener('visibilitychange', onVisibility);
+        if (banner) banner.removeEventListener('load', updateTimer);
+      }, 1000);
+    }
+
+    function onVisibility() {
+      inView = false;
+      updateTimer();
+      if (document.visibilityState === 'visible') {
+        observer.unobserve(target);
+        observer.observe(target);
+      }
+    }
+
+    var observer = new window.IntersectionObserver(function (entries) {
+      inView = entries[entries.length - 1].intersectionRatio >= 0.5;
+      updateTimer();
+    }, { threshold: 0.5 });
+    document.addEventListener('visibilitychange', onVisibility);
+    if (banner) banner.addEventListener('load', updateTimer);
+    observer.observe(target);
+  }
+
   function createLink(path, caption) {
     var a = document.createElement('a');
     a.href = path;
@@ -213,6 +269,7 @@
   onReady(function () {
     addRelatedHeadingLinks();
     addHomepageArticles();
+    observeAffiliateView();
   });
   // This deferred script runs before the deferred company-data.js. At
   // DOMContentLoaded the data script has either completed or failed.

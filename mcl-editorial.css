@@ -198,6 +198,12 @@ main .mcl-inline-ad .small{margin:.3rem 0 0;line-height:1.6}
 .mcl-inline-ad__banner>a::after{
  content:"広告主のサイトへ";position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
 }
+.mcl-pilot-banner{
+ position:relative;inset-inline-start:50%;transform:translateX(-50%);
+ width:300px;max-width:calc(100vw - 16px)
+}
+.mcl-pilot-banner>a>img{width:300px;height:250px;max-width:none}
+.mcl-pilot-banner>img{position:absolute;inset-inline-start:0;inset-block-end:0;pointer-events:none}
 .mcl-phase1-ad-preview{font-size:.9rem;color:var(--sub)}
 .article .mcl-article-next{margin:1rem 0}
 .article .mcl-article-next p{margin:.35em 0}
