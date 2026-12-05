@@ -6,12 +6,13 @@ const { runInNewContext } = require('node:vm');
 
 const script = readFileSync(join(__dirname, '../dist/analytics-events.js'), 'utf8');
 
-function openPage(path) {
+function openPage(path, prepare = () => {}) {
   const events = [];
   const parameters = [];
   const listeners = new Map();
   const window = {
     location: new URL(path, 'https://maker-career-lab.com/'),
+    __mclGa4NewDestinationConfigured: true,
     gtag(command, name, params) {
       if (command === 'event') {
         events.push(name);
@@ -24,7 +25,9 @@ function openPage(path) {
     querySelector: () => null,
     querySelectorAll: () => [],
     addEventListener: (name, listener) => listeners.set(name, listener),
+    removeEventListener: (name) => listeners.delete(name),
   };
+  prepare(window, document);
   runInNewContext(script, { document, URL, window });
   return { events, parameters, listeners, window };
 }
@@ -35,6 +38,80 @@ test('data load check waits for deferred company data', () => {
   page.window.MCL_COMPANIES = [{}];
   page.listeners.get('DOMContentLoaded')();
   assert.deepEqual(page.events, []);
+});
+
+test('nonproduction and unconfigured preview cannot queue events', () => {
+  const preview = openPage('/articles/example', (window) => {
+    window.__mclGa4NewDestinationConfigured = false;
+  });
+  const alias = openPage('https://mcl-preview.example.com/articles/example');
+  for (const page of [preview, alias]) {
+    click(page, 'https://px.a8.net/svt/ejp?a8mat=4BEHXF+78RXAA+test', null, 'article');
+    assert.deepEqual(page.events, []);
+  }
+});
+
+test('inline view observes the banner, needs a loaded image and uninterrupted foreground time', () => {
+  const timers = new Map();
+  const listeners = new Map();
+  const banner = {
+    complete: true, naturalWidth: 0,
+    addEventListener: (name, f) => listeners.set(name, f),
+    removeEventListener: (name) => listeners.delete(name),
+  };
+  const slot = { getAttribute: (name) => ({
+    'data-mcl-affiliate-program': 'onecareer', 'data-mcl-affiliate-creative': 'a8_014',
+  })[name] };
+  const link = {
+    href: 'https://px.a8.net/svt/ejp?a8mat=4BEHXF+78RXAA+test',
+    querySelector: () => banner,
+    closest: (selector) => selector === 'article' ? {} : selector === '[data-mcl-affiliate-creative]' ? slot : null,
+  };
+  let intersect;
+  let disconnected = false;
+  let visibility;
+  const page = openPage('/articles/example.html', (window, document) => {
+    visibility = document;
+    document.visibilityState = 'visible';
+    document.querySelector = (selector) => selector.startsWith('article [data-') ? link : null;
+    window.IntersectionObserver = class {
+      constructor(callback, options) {
+        intersect = (ratio) => callback([{ intersectionRatio: ratio }]);
+        assert.equal(options.threshold, 0.5);
+      }
+      observe(target) { assert.equal(target, banner); }
+      unobserve() {}
+      disconnect() { disconnected = true; }
+    };
+    window.setTimeout = (callback, delay) => {
+      assert.equal(delay, 1000);
+      timers.set(1, callback);
+      return 1;
+    };
+    window.clearTimeout = (handle) => timers.delete(handle);
+  });
+  intersect(0.6);
+  assert.equal(timers.size, 0);
+  banner.naturalWidth = 300;
+  listeners.get('load')();
+  intersect(0.49);
+  assert.equal(timers.size, 0);
+  intersect(0.5);
+  visibility.visibilityState = 'hidden';
+  page.listeners.get('visibilitychange')();
+  assert.equal(timers.size, 0);
+  visibility.visibilityState = 'visible';
+  page.listeners.get('visibilitychange')();
+  assert.equal(timers.size, 0);
+  intersect(0.6);
+  timers.get(1)();
+  intersect(0.8);
+  assert.equal(disconnected, true);
+  assert.deepEqual(page.events, ['affiliate_view']);
+  assert.deepEqual(page.parameters[0], {
+    affiliate_network: 'a8', affiliate_program: 'onecareer', affiliate_placement: 'article_inline',
+    affiliate_creative_id: 'a8_014', source_page: '/articles/example',
+  });
 });
 
 function click(page, href, cta = null, placement = null) {

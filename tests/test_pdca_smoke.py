@@ -139,6 +139,7 @@ class PublicBuildSmoke(unittest.TestCase):
     def test_phase1_affiliate_reuses_intact_creative(self):
         makers = (ROOT / "articles" / "manufacturer-engineer-agent-selection.html").read_text(encoding="utf-8")
         onecareer = (ROOT / "onecareer-ads.js").read_text(encoding="utf-8")
+        build = runpy.run_path(str(ROOT / "cloudflare-build.py"))
         preview = os.environ.get("WORKERS_CI_BRANCH", "main") != "main"
         for index, slug in enumerate(PHASE1_SLUGS):
             with self.subTest(slug=slug):
@@ -157,6 +158,8 @@ class PublicBuildSmoke(unittest.TestCase):
                 images = re.findall(r'<img\b[^>]*\.a8\.net[^>]*>', html)
                 self.assertEqual(len(images), 1 if index < 2 else 2)
                 source = makers if index < 2 else onecareer
+                if slug in build["PILOT_CREATIVE_BY_ARTICLE"]:
+                    source = build["CREATIVES"]["onecareer", build["PILOT_CREATIVE_BY_ARTICLE"][slug]]
                 for tag in (*ads, *images):
                     self.assertIn(tag, source)
 
@@ -204,7 +207,8 @@ class PublicBuildSmoke(unittest.TestCase):
                 self.assertIn(json.dumps((slug, category), ensure_ascii=False)[:-1] + ",", script)
                 self.assertEqual(len(re.findall(r"<h1\b", html)), 1)
                 options = json.dumps({"content_group": content_group}, separators=(",", ":"))
-                self.assertIn(f'gtag("config","GT-KT5GGMBR",{options});', html)
+                self.assertEqual(f'gtag("config","GT-KT5GGMBR",{options});' in html,
+                                 os.environ.get("WORKERS_CI_BRANCH", "main") == "main")
                 structured = [json.loads(block) for block in re.findall(
                     r'<script type="application/ld\+json">(.*?)</script>', html, re.S)]
                 article = next(item for item in structured if item["@type"] == "Article")
@@ -241,10 +245,12 @@ class PublicBuildSmoke(unittest.TestCase):
                 source_name = ("articles/manufacturer-engineer-agent-selection.html"
                                if program == "makers_job" else "onecareer-ads.js")
                 creative = (ROOT / source_name).read_text(encoding="utf-8")
+                if slug in build["PILOT_CREATIVE_BY_ARTICLE"]:
+                    creative = build["CREATIVES"][program, build["PILOT_CREATIVE_BY_ARTICLE"][slug]]
                 ads = re.findall(r'<a href="https://px\.a8\.net/[^"]+"[^>]*>.*?</a>', enabled, re.S)
                 images = re.findall(r'<img\b[^>]*\.a8\.net[^>]*>', enabled)
                 self.assertEqual(len(ads), 1)
-                self.assertEqual(len(images), 1 if program == "makers_job" else 2)
+                self.assertEqual(len(images), 1 if program == "makers_job" and slug not in build["PILOT_CREATIVE_BY_ARTICLE"] else 2)
                 self.assertTrue(all(tag in creative for tag in ads + images))
                 self.assertIn("PR｜この記事にはアフィリエイト広告が含まれます。", enabled)
                 self.assertIn("PR｜アフィリエイト広告", enabled)
@@ -283,7 +289,7 @@ class PublicBuildSmoke(unittest.TestCase):
                 self.assertEqual(breadcrumbs["itemListElement"][-1]["item"], url)
                 self.assertEqual(article.get("datePublished"), batch["BATCH2_PUBLISHED"])
                 self.assertEqual(article["dateModified"], lastmods[url])
-                self.assertIn(f'{{"content_group":"{content_group}"}}', html)
+                self.assertEqual(f'{{"content_group":"{content_group}"}}' in html, not preview)
                 self.assertIn('data-mcl-cta="article_related"', html)
                 self.assertIn('data-mcl-cta="compare_tool"', html)
                 self.assertIn('data-mcl-cta="service_guide"', html)
@@ -298,6 +304,38 @@ class PublicBuildSmoke(unittest.TestCase):
                         self.assertIn(f"（{code}）</th>", html)
                 for marker in ("MCL_COMPARISON_LEAD", "MCL_PHASE1_FINANCIAL_TABLE", "MCL_BATCH1_AFFILIATE"):
                     self.assertNotIn(marker, html)
+
+    def test_pilot_is_limited_to_approved_articles_and_keeps_original_tags(self):
+        build = runpy.run_path(str(ROOT / "cloudflare-build.py"))
+        placements = build["PILOT_CREATIVE_BY_ARTICLE"]
+        preview = os.environ.get("WORKERS_CI_BRANCH", "main") != "main"
+        for path in (DIST / "articles").glob("*.html"):
+            with self.subTest(slug=path.stem):
+                html = path.read_text(encoding="utf-8")
+                self.assertEqual(html.count('class="mcl-inline-ad__banner mcl-pilot-banner"'),
+                                 int(not preview and path.stem in placements))
+                if not preview and path.stem in placements:
+                    program = build["GROWTH_AD_PROGRAMS"].get(path.stem, "onecareer")
+                    self.assertIn(build["CREATIVES"][program, placements[path.stem]], html)
+                    self.assertEqual(html.count('href="https://px.a8.net/'), 1)
+                    self.assertLess(html.index("PR｜この記事には"), html.index("mcl-pilot-banner"))
+        self.assertIn('mid=s00000026465002014000', build["CREATIVES"]["onecareer", "a8_014"])
+        self.assertIn('wid=003', build["CREATIVES"]["onecareer", "a8_014"])
+        optical = (DIST / "articles/optical-fiber-makers-comparison.html").read_text(encoding="utf-8")
+        if not preview:
+            self.assertLess(optical.index('data-mcl-affiliate-creative="a8_012"'), optical.index('受注・製品・仕事に分ける</h2>'))
+
+    def test_discovery_ad_candidates_require_separate_approval(self):
+        build = runpy.run_path(str(ROOT / "cloudflare-build.py"))
+        for slug in build["DISCOVERY_AD_CANDIDATES"]:
+            with self.subTest(slug=slug):
+                html = (DIST / "articles" / (slug + ".html")).read_text(encoding="utf-8")
+                self.assertNotIn(build["DISCOVERY_AD_MARKER"], html)
+                self.assertNotIn(".a8.net", html)
+                source = "<h1>Title</h1>" + build["DISCOVERY_AD_MARKER"]
+                render = build["render_discovery_affiliate"]
+                self.assertNotIn(".a8.net", render(source, slug, frozenset({slug}), True))
+                self.assertEqual(render(source, slug, frozenset({slug}), False).count('href="https://px.a8.net/'), 1)
 
     def test_salary_analysis_matches_published_dataset(self):
         js = (DIST / "company-data.js").read_text(encoding="utf-8")
@@ -338,9 +376,9 @@ class PublicBuildSmoke(unittest.TestCase):
         js = (DIST / "analytics-events.js").read_text(encoding="utf-8")
         self.assertIn(r"company-check(?:\.html)?$", js)
         self.assertNotIn(r"company-check\.html$", js)
-        self.assertIn("G-G3EBC7ZZQ9", js)
+        self.assertNotIn("G-G3EBC7ZZQ9", js)
         self.assertNotIn("G-GKLVPVKKZ4", js)
-        for event in ("company_compare_link_click", "mcl_article_to_tool_click", "company_compare_complete", "affiliate_click"):
+        for event in ("company_compare_link_click", "mcl_article_to_tool_click", "company_compare_complete", "affiliate_click", "affiliate_view"):
             self.assertIn(event, js)
 
     def test_built_analytics_event_behavior(self):
@@ -352,16 +390,23 @@ class PublicBuildSmoke(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_google_tag_bootstrap(self):
+        preview = os.environ.get("WORKERS_CI_BRANCH", "main") != "main"
         for path in DIST.rglob("*.html"):
             if path.name in ("404.html", "google551bf0fb86f23e67.html"):
                 continue
             with self.subTest(path=path):
                 html = path.read_text(encoding="utf-8")
+                if preview:
+                    self.assertNotIn("googletagmanager.com", html)
+                    self.assertNotIn("window.gtag", html)
+                    continue
                 self.assertEqual(html.count("gtag/js?id=GT-KT5GGMBR"), 1)
                 self.assertNotIn("gtag/js?id=G-", html)
+                self.assertNotRegex(html, r'<script\b[^>]*\bsrc="https://www\.googletagmanager\.com/')
+                self.assertIn('if(location.origin==="https://maker-career-lab.com"', html)
                 self.assertRegex(
                     html,
-                    r'window\["ga-disable-G-GKLVPVKKZ4"\]=true;gtag\("config","GT-KT5GGMBR"'
+                    r'window\["ga-disable-G-GKLVPVKKZ4"\]=true;[^<]*?window\.gtag\("config","GT-KT5GGMBR"'
                     r'(?:,\{"content_group":"batch[12]_(?:career|comparison|growth)"\})?\);'
                     r'window\.__mclGa4NewDestinationConfigured=true',
                 )
