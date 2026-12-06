@@ -188,8 +188,8 @@ BATCH3_COMPARISONS = {
     "pneumatics-makers-comparison": ("6273", "6407"),
 }
 
-# Set the JST publication date after the first production deployment is verified.
-BATCH3_PUBLISHED = None
+# The first production Workers build succeeded at 10:28:50 JST on December 6.
+BATCH3_PUBLISHED = "2026-12-06"
 BATCH3_REVISED = "2026-12-06"
 
 BATCH3_AD_PROGRAMS = dict.fromkeys((
