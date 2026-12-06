@@ -4,6 +4,7 @@ These checks validate output contracts, NOT real browser/GA4 event receipt.
 """
 from pathlib import Path
 from xml.etree import ElementTree as ET
+from collections import Counter
 import json
 import os
 import re
@@ -16,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 DOMAIN = "https://maker-career-lab.com/"
 sys.path.insert(0, str(ROOT))
+from mcl_growth_batch import APPROVED_BATCH3_ADS, BATCH3_ARTICLES, BATCH3_COMPARISONS, BATCH3_PUBLISHED, GROWTH_ARTICLES
+
 PHASE1_SLUGS = (
     "production-management-career",
     "manufacturer-inhouse-se-career",
@@ -305,6 +308,43 @@ class PublicBuildSmoke(unittest.TestCase):
                 for marker in ("MCL_COMPARISON_LEAD", "MCL_PHASE1_FINANCIAL_TABLE", "MCL_BATCH1_AFFILIATE"):
                     self.assertNotIn(marker, html)
 
+    def test_batch3_routes_dates_comparisons_and_incoming_links(self):
+        preview = os.environ.get("WORKERS_CI_BRANCH", "main") != "main"
+        sitemap = ET.parse(DIST / "sitemap.xml")
+        lastmods = {node.findtext("{*}loc"): node.findtext("{*}lastmod")
+                    for node in sitemap.findall("{*}url")}
+        self.assertEqual(Counter(record[3] for record in BATCH3_ARTICLES.values()), {
+            "batch3_career": 5, "batch3_comparison": 3, "batch3_growth": 2,
+        })
+        articles = {page.stem: page.read_text(encoding="utf-8") for page in (DIST / "articles").glob("*.html")}
+        existing = {slug: html for slug, html in articles.items() if slug not in BATCH3_ARTICLES}
+        for slug in BATCH3_ARTICLES:
+            with self.subTest(slug=slug):
+                html = articles[slug]
+                url = DOMAIN + "articles/" + slug
+                self.assertEqual(html.count("<h1>"), 1)
+                self.assertIn(f'<link rel="canonical" href="{url}"/>', html)
+                self.assertIn(f'<meta property="og:url" content="{url}">', html)
+                schemas = {data["@type"]: data for data in map(json.loads, re.findall(
+                    r'<script type="application/ld\+json">(.*?)</script>', html, re.S))}
+                article = schemas["Article"]
+                self.assertEqual(article["mainEntityOfPage"]["@id"], url)
+                self.assertEqual(schemas["BreadcrumbList"]["itemListElement"][-1]["item"], url)
+                self.assertEqual(article.get("datePublished"), BATCH3_PUBLISHED)
+                self.assertEqual(article["dateModified"], lastmods[url])
+                self.assertTrue(any(f'href="{slug}" data-mcl-cta="article_related"' in page
+                                    for page in existing.values()))
+                active = slug in APPROVED_BATCH3_ADS and not preview
+                self.assertEqual(html.count('href="https://px.a8.net/'), int(active))
+                if not active:
+                    self.assertNotIn(".a8.net", html)
+                codes = BATCH3_COMPARISONS.get(slug, ())
+                self.assertEqual(html.count('class="mcl-financial-table"'), bool(codes))
+                for code in codes:
+                    self.assertIn(f"（{code}）</th>", html)
+                for marker in ("MCL_COMPARISON_LEAD", "MCL_PHASE1_FINANCIAL_TABLE", "MCL_BATCH1_AFFILIATE"):
+                    self.assertNotIn(marker, html)
+
     def test_pilot_is_limited_to_approved_articles_and_keeps_original_tags(self):
         build = runpy.run_path(str(ROOT / "cloudflare-build.py"))
         placements = build["PILOT_CREATIVE_BY_ARTICLE"]
@@ -404,11 +444,14 @@ class PublicBuildSmoke(unittest.TestCase):
                 self.assertNotIn("gtag/js?id=G-", html)
                 self.assertNotRegex(html, r'<script\b[^>]*\bsrc="https://www\.googletagmanager\.com/')
                 self.assertIn('if(location.origin==="https://maker-career-lab.com"', html)
+                metadata = GROWTH_ARTICLES.get(path.stem) if path.parent == DIST / "articles" else None
+                config = 'window.gtag("config","GT-KT5GGMBR"'
+                if metadata:
+                    config += f',{{"content_group":"{metadata[3]}"}}'
+                config += ');window.__mclGa4NewDestinationConfigured=true'
                 self.assertRegex(
                     html,
-                    r'window\["ga-disable-G-GKLVPVKKZ4"\]=true;[^<]*?window\.gtag\("config","GT-KT5GGMBR"'
-                    r'(?:,\{"content_group":"batch[12]_(?:career|comparison|growth)"\})?\);'
-                    r'window\.__mclGa4NewDestinationConfigured=true',
+                    r'window\["ga-disable-G-GKLVPVKKZ4"\]=true;[^<]*?' + re.escape(config),
                 )
 
     def test_no_internal_release_files(self):

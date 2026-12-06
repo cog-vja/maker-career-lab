@@ -25,9 +25,12 @@ from mcl_affiliate_pilot import (
     PILOT_CREATIVE_BY_ARTICLE,
 )
 from mcl_growth_batch import (
-    APPROVED_BATCH1_ADS, APPROVED_BATCH2_ADS, BATCH1_AD_PROGRAMS, BATCH2_AD_PROGRAMS,
+    APPROVED_BATCH1_ADS, APPROVED_BATCH2_ADS, APPROVED_BATCH3_ADS,
+    BATCH1_AD_PROGRAMS, BATCH2_AD_PROGRAMS, BATCH3_AD_PROGRAMS,
     BATCH1_ARTICLES, BATCH2_ARTICLES, BATCH1_COMPARISONS, BATCH2_COMPARISONS,
+    BATCH3_ARTICLES, BATCH3_COMPARISONS,
     BATCH1_PUBLISHED, BATCH1_REVISED, BATCH2_PUBLISHED, BATCH2_REVISED,
+    BATCH3_PUBLISHED, BATCH3_REVISED,
     GROWTH_AD_PROGRAMS, GROWTH_ARTICLES,
 )
 from mcl_revenue_layer import augment_output, REVENUE_ARTICLES
@@ -42,9 +45,11 @@ GA_NEW = "G-G3EBC7ZZQ9"
 GOOGLE_TAG = "GT-KT5GGMBR"
 BATCH1_LAST_CHANGE = max(BATCH1_REVISED, BATCH1_PUBLISHED or BATCH1_REVISED)
 BATCH2_LAST_CHANGE = max(BATCH2_REVISED, BATCH2_PUBLISHED or BATCH2_REVISED)
+BATCH3_LAST_CHANGE = max(BATCH3_REVISED, BATCH3_PUBLISHED or BATCH3_REVISED)
 GROWTH_DATES = (
     (BATCH1_ARTICLES, BATCH1_PUBLISHED, BATCH1_LAST_CHANGE),
     (BATCH2_ARTICLES, BATCH2_PUBLISHED, BATCH2_LAST_CHANGE),
+    (BATCH3_ARTICLES, BATCH3_PUBLISHED, BATCH3_LAST_CHANGE),
 )
 BATCH1_AFFILIATE_MARKER = "<!-- MCL_BATCH1_AFFILIATE -->"
 COMPARISON_LEAD_MARKER = "<!-- MCL_COMPARISON_LEAD -->"
@@ -298,6 +303,13 @@ def render_batch1_affiliate(html: str, slug: str, approved: frozenset[str], prev
         "measurement-instrument-makers-comparison": "計測・分析機器の仕事をさらに調べる方へ。企業情報や中途の選考体験談を参照できます。",
         "manufacturer-rd-career": "材料・工程・製品開発の経験を活かせる求人を探す方へ。",
         "manufacturer-design-career": "設計した製品や工程を整理した後、製造業の求人を探す際の相談先です。",
+        "manufacturer-to-manufacturer-career": "今の製品や工程で培った経験を、別のメーカーの求人と照らし合わせたい方へ。",
+        "sier-to-manufacturer-inhouse-se": "要件定義や導入後の支援を経験し、メーカー側の求人を探すときの相談先です。",
+        "semiconductor-equipment-field-engineer-career": "設備保全や装置の立ち上げ経験を活かせる仕事を探す方へ。",
+        "manufacturer-demand-planning-career": "生産計画や在庫調整の経験を活かして、需給管理の求人を探す方へ。",
+        "industrial-cooling-makers-comparison": "冷却機器や付帯設備で担当したい仕事が決まったら、各社の中途採用情報を調べられます。",
+        "bearing-makers-comparison": "気になる軸受の用途や担当工程から、各社の中途採用や選考情報を調べられます。",
+        "pneumatics-makers-comparison": "機器開発と装置設計のどちらに近いかを整理した後、企業や中途の選考情報を調べられます。",
     }
     description = contexts.get(slug, (
         "気になる企業の中途採用や選考体験談を探す方へ。"
@@ -624,10 +636,11 @@ def build() -> None:
     dataset = assert_dataset(ROOT / "company-data.js")
     if not (APPROVED_BATCH1_ADS <= BATCH1_AD_PROGRAMS.keys()
             and APPROVED_BATCH2_ADS <= BATCH2_AD_PROGRAMS.keys()
+            and APPROVED_BATCH3_ADS <= BATCH3_AD_PROGRAMS.keys()
             and APPROVED_DISCOVERY_ADS <= DISCOVERY_AD_CANDIDATES.keys()):
         raise RuntimeError("対象外の記事が広告承認一覧に含まれています")
-    approved_inline = PHASE1_ARTICLES | APPROVED_BATCH1_ADS | APPROVED_BATCH2_ADS
-    if not PILOT_CREATIVE_BY_ARTICLE.keys() <= approved_inline:
+    approved_growth = APPROVED_BATCH1_ADS | APPROVED_BATCH2_ADS | APPROVED_BATCH3_ADS
+    if not PILOT_CREATIVE_BY_ARTICLE.keys() <= (PHASE1_ARTICLES | approved_growth):
         raise RuntimeError("試験素材は既存の掲載承認記事に限定してください")
     # Workers Builds exposes the checked-out branch. A8 creatives must stay
     # inactive on unregistered preview domains. Local builds support offline tests.
@@ -637,7 +650,7 @@ def build() -> None:
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
     copied_html = []
-    growth_comparisons = BATCH1_COMPARISONS | BATCH2_COMPARISONS
+    growth_comparisons = BATCH1_COMPARISONS | BATCH2_COMPARISONS | BATCH3_COMPARISONS
     financial_articles = COMPARISON_ARTICLES | growth_comparisons
     for item in [ROOT / p for p in ROOT_HTML] + article_files:
         relative = item.relative_to(ROOT)
@@ -656,7 +669,7 @@ def build() -> None:
                 if item.stem in batch:
                     html = add_article_dates(html, published, revised)
                     html = render_batch1_affiliate(
-                        html, item.stem, APPROVED_BATCH1_ADS | APPROVED_BATCH2_ADS, preview,
+                        html, item.stem, approved_growth, preview,
                     )
                     break
             if item.stem == "manufacturer-salary-10m-career":

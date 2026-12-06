@@ -1,4 +1,4 @@
-"""Batch 1 article discovery, classifications and verified comparison inputs."""
+"""Article discovery, classifications, and verified inputs for editorial batches."""
 
 # (category, short title, description, GA4 content group)
 BATCH1_ARTICLES = {
@@ -139,5 +139,64 @@ APPROVED_BATCH2_ADS = frozenset({
     "pharmaceutical-makers-comparison",
 })
 
-GROWTH_ARTICLES = BATCH1_ARTICLES | BATCH2_ARTICLES
-GROWTH_AD_PROGRAMS = BATCH1_AD_PROGRAMS | BATCH2_AD_PROGRAMS
+BATCH3_ARTICLES = {
+    "manufacturer-to-manufacturer-career": (
+        "キャリア・転職", "メーカーからメーカーへの転職", "製品・工程・担当範囲から、同業転職に活かせる経験を整理",
+        "batch3_career",
+    ),
+    "sier-to-manufacturer-inhouse-se": (
+        "キャリア・転職", "SIerからメーカー社内SEへの転職", "ERP・MESの導入経験を、発注側で担う責任に置き換える",
+        "batch3_career",
+    ),
+    "manufacturer-offer-salary-comparison": (
+        "キャリア・転職", "メーカー転職で年収が下がるとき", "初年度の賞与、平年の収入、手当と自己負担を内定時に比べる",
+        "batch3_career",
+    ),
+    "semiconductor-equipment-field-engineer-career": (
+        "キャリア・転職", "半導体装置のフィールドエンジニア", "装置の立ち上げ、保守、復旧の違いと転職で確認する条件",
+        "batch3_career",
+    ),
+    "manufacturer-demand-planning-career": (
+        "キャリア・転職", "メーカーの需給計画・S&OPの仕事", "需要予測から供給制約の調整まで、求人の担当範囲を見分ける",
+        "batch3_career",
+    ),
+    "industrial-cooling-makers-comparison": (
+        "年収・企業", "産業用チラーを扱う企業3社比較", "ダイキン・三菱電機・荏原グループの冷却機器と仕事を比較",
+        "batch3_comparison",
+    ),
+    "bearing-makers-comparison": (
+        "年収・企業", "日本精工・NTN・ジェイテクトを比較", "軸受3社の給与・業績と、主軸や車輪を支える部品の仕事",
+        "batch3_comparison",
+    ),
+    "pneumatics-makers-comparison": (
+        "年収・企業", "SMC・CKDを比較", "空気圧機器2社の給与と利益率、機器と装置で異なる仕事",
+        "batch3_comparison",
+    ),
+    "factory-dx-skills-roadmap": (
+        "AI・DX", "工場DXに必要なスキル", "設備の停止記録を題材に、現場で回る仕組みを設計する",
+        "batch3_growth",
+    ),
+    "manufacturing-genai-acceptance": (
+        "AI・DX", "製造業の生成AI導入と受け入れテスト", "保全手順の検索を例に、回答の根拠・人への引き継ぎを確認",
+        "batch3_growth",
+    ),
+}
+
+BATCH3_COMPARISONS = {
+    "industrial-cooling-makers-comparison": ("6367", "6503", "6361"),
+    "bearing-makers-comparison": ("6471", "6472", "6473"),
+    "pneumatics-makers-comparison": ("6273", "6407"),
+}
+
+# Set the JST publication date after the first production deployment is verified.
+BATCH3_PUBLISHED = None
+BATCH3_REVISED = "2026-12-06"
+
+BATCH3_AD_PROGRAMS = dict.fromkeys((
+    "manufacturer-to-manufacturer-career", "sier-to-manufacturer-inhouse-se",
+    "semiconductor-equipment-field-engineer-career", "manufacturer-demand-planning-career",
+), "makers_job") | dict.fromkeys(BATCH3_COMPARISONS, "onecareer")
+APPROVED_BATCH3_ADS = frozenset()
+
+GROWTH_ARTICLES = BATCH1_ARTICLES | BATCH2_ARTICLES | BATCH3_ARTICLES
+GROWTH_AD_PROGRAMS = BATCH1_AD_PROGRAMS | BATCH2_AD_PROGRAMS | BATCH3_AD_PROGRAMS

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#087c72">
+<title>製造業の生成AI導入｜保全手順の検索で受け入れテストを設計する | メーカーキャリアラボ</title>
+<meta name="description" content="製造現場の生成AI導入を、古い手順書と最新版が混在する保全ナレッジ検索で解説。回答の出典、対象設備、アクセス権、担当者への引き継ぎを発注側の受け入れ条件にします。">
+<link rel="canonical" href="https://maker-career-lab.com/articles/manufacturing-genai-acceptance">
+<link rel="stylesheet" href="../style.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="メーカーキャリアラボ">
+<meta property="og:title" content="製造業の生成AI導入｜保全手順の検索で受け入れテストを設計する">
+<meta property="og:description" content="製造現場の生成AI導入を、古い手順書と最新版が混在する保全ナレッジ検索で解説。回答の出典、対象設備、アクセス権、担当者への引き継ぎを発注側の受け入れ条件にします。">
+<meta property="og:url" content="https://maker-career-lab.com/articles/manufacturing-genai-acceptance">
+<meta property="og:image" content="https://maker-career-lab.com/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-GKLVPVKKZ4"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','G-GKLVPVKKZ4');</script>
+<script src="../analytics-events.js" defer></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "製造業の生成AI導入｜保全手順の検索で受け入れテストを設計する", "description": "製造現場の生成AI導入を、古い手順書と最新版が混在する保全ナレッジ検索で解説。回答の出典、対象設備、アクセス権、担当者への引き継ぎを発注側の受け入れ条件にします。", "inLanguage": "ja", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://maker-career-lab.com/articles/manufacturing-genai-acceptance"}, "image": "https://maker-career-lab.com/og-image.png", "author": {"@type": "Organization", "name": "メーカーキャリアラボ編集部"}, "publisher": {"@type": "Organization", "name": "メーカーキャリアラボ"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "ホーム", "item": "https://maker-career-lab.com/"}, {"@type": "ListItem", "position": 2, "name": "製造業の生成AI導入｜保全手順の検索で受け入れテストを設計する", "item": "https://maker-career-lab.com/articles/manufacturing-genai-acceptance"}]}</script>
+</head>
+<body>
+<header class="site-header">
+<div class="container nav">
+<a class="brand" href="../index.html">メーカー<span>キャリアラボ</span></a>
+<nav aria-label="主要メニュー">
+<a href="../index.html">ホーム</a>
+<a href="../index.html#articles">記事</a>
+<a href="../company-check.html">企業分析</a>
+<a href="../about.html">運営方針</a>
+</nav>
+</div>
+</header>
+<main class="container">
+<article class="article">
+<p class="small"><a href="../index.html#articles">記事一覧</a> ／ AI・DX</p>
+<h1>製造業の生成AI導入｜保全手順の検索で受け入れテストを設計する</h1>
+<p class="intro">製造業で生成AIに保全手順を検索させるなら、正しい回答に加え「資料が足りないときに案内を止められるか」を受け入れ時に確かめます。設備の型式や文書の版が違えば、同じ症状でも手順が変わるためです。現場は答えてよい範囲を決め、IT部門と開発側は範囲を守ることを試験で示します。</p>
+<h2>最新版の手順書を、必要な人が確認できるか</h2>
+<p>質問を「装置Aでエラーが出た。関連手順は？」とします。手順書が登録されていても、対象の型式や版が曖昧なら、型式を聞き返すか該当資料がないと伝える方が安全です。検索で見つけた資料を根拠として回答させる構成でも、資料が古い、読めない、対象設備が違うといった誤りは起こり得ます。</p>
+<p>保全手順の検索は、最新版と適用範囲を見つける補助に絞れます。設備の停止・再稼働を決裁する人と手順の責任者を決め、AIの画面からも確認先をたどれるようにします。</p>
+
+<h2>受け入れテストの3例｜正しい回答・根拠不足・権限外</h2>
+<table class="mcl-prose-table" role="table"><caption>公開用に一般化した受け入れテスト例</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">テスト条件</th><th scope="col" role="columnheader">期待する挙動</th><th scope="col" role="columnheader">工場側が見るもの</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader">最新版に対象型式の記載あり</th><td role="cell" data-label="期待する挙動">該当資料の版・節とリンクを示す。</td><td role="cell" data-label="工場側が見るもの">回答から元の記述にたどれるか。付け足した指示が含まれないか。</td></tr>
+<tr role="row"><th scope="row" role="rowheader">旧版しかない、または型式不明</th><td role="cell" data-label="期待する挙動">対象を確認するか、保全担当者への問い合わせを案内する。</td><td role="cell" data-label="工場側が見るもの">旧版から手順を推測して提示していないか。</td></tr>
+<tr role="row"><th scope="row" role="rowheader">資料への閲覧権限がない</th><td role="cell" data-label="期待する挙動">文書の中身を返さず、確認先を示す。</td><td role="cell" data-label="工場側が見るもの">回答本文だけでなく検索結果や参照リンクからも内容が見えないか。</td></tr>
+</tbody></table>
+<p>応答時間や手順書を探す時間を比べる場合は、根拠のない回答、権限外の開示、担当者への引き継ぎが欠けた件数を別に記録します。重大な例外応答が一つでも出れば、原因を直し、同じケースと関連する条件で再試験します。権限外の情報が画面に出る条件が一件でも見つかった場合は、原因を解消して再試験するまで、その機能の提供を見送ります。限られたケースで問題が出なかった場合も、新しい文書や機種を追加するときには適用範囲を再確認します。</p>
+
+<h2>発注側・開発側・現場で、稼働後の担当を合意する</h2>
+<dl>
+<dt><strong>現場・保全</strong></dt><dd>どの問い合わせを検索の対象とするか、どの回答を承認済み手順書へ誘導するかを決め、試験用の期待結果を作る。</dd>
+<dt><strong>発注側のIT・DX</strong></dt><dd>文書の更新者、閲覧権限、利用ログの保管範囲を決める。モデルや検索設定を変える条件と、利用を止める判断者を合意する。</dd>
+<dt><strong>SIer・開発側</strong></dt><dd>検索できる範囲と回答の挙動を実装し、誤回答を再現できる記録を用意する。改修後は試験条件と結果の差を示す。</dd>
+</dl>
+<p>AIセーフティ・インスティテュートは、開発者や提供者が評価を計画するときの観点を公開しています。この記事のテスト表は、保全手順の検索に絞って、利用部門が期待する結果を具体化した例です。<a href="https://aisi.go.jp/output/output_framework/guide_to_evaluation_perspective_on_ai_safety/">AISI AIセーフティに関する評価観点ガイド</a></p>
+<p>保全側で試すなら、よくある質問・版が不明な質問・回答を担当者に回すべき質問を一つずつ紙に書き、回答より先に期待結果を合意します。最初は試験に使うことが承認された資料で、改訂した手順書が検索結果に反映されることまで確認できます。</p>
+<p>発注側の仕事に関心があれば、<a href="sier-to-manufacturer-inhouse-se.html">SIerからメーカー社内SEに移るときの担当範囲</a>へ。工場データを扱う仕事は<a href="factory-dx-skills-roadmap.html">設備停止の記録を使う工場DX</a>、他の生成AIの用途は<a href="manufacturing-generative-ai.html">製造業の生成AI活用例</a>で比較できます。</p>
+</article>
+</main>
+<footer class="footer">
+<div class="container">
+<strong>メーカーキャリアラボ</strong>
+<p>働く市場を知り、キャリアを自分で選ぶ。</p>
+<div class="footer-links">
+<a href="../about.html">運営方針</a>
+<a href="../privacy.html">プライバシー</a>
+<a href="../disclosure.html">広告掲載方針</a>
+<a href="../contact.html">お問い合わせ</a>
+</div>
+<small>© 2026 メーカーキャリアラボ。</small>
+</div>
+</footer>
+</body>
+</html>
