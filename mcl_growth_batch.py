@@ -196,7 +196,15 @@ BATCH3_AD_PROGRAMS = dict.fromkeys((
     "manufacturer-to-manufacturer-career", "sier-to-manufacturer-inhouse-se",
     "semiconductor-equipment-field-engineer-career", "manufacturer-demand-planning-career",
 ), "makers_job") | dict.fromkeys(BATCH3_COMPARISONS, "onecareer")
-APPROVED_BATCH3_ADS = frozenset()
+APPROVED_BATCH3_ADS = frozenset({
+    "manufacturer-to-manufacturer-career",
+    "sier-to-manufacturer-inhouse-se",
+    "semiconductor-equipment-field-engineer-career",
+    "manufacturer-demand-planning-career",
+    "industrial-cooling-makers-comparison",
+    "bearing-makers-comparison",
+    "pneumatics-makers-comparison",
+})
 
 GROWTH_ARTICLES = BATCH1_ARTICLES | BATCH2_ARTICLES | BATCH3_ARTICLES
 GROWTH_AD_PROGRAMS = BATCH1_AD_PROGRAMS | BATCH2_AD_PROGRAMS | BATCH3_AD_PROGRAMS
